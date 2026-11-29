@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"sync"
+	"weak"
 )
 
 const packageCacheCapacity = 8
@@ -13,11 +14,12 @@ type packageCacheState struct {
 	// mu serializes cache lookup and replacement.
 	mu sync.Mutex
 	// entries stores least-recently-used packages first.
-	entries []*Package
+	entries []weak.Pointer[Package]
 }
 
 // Validated packages expose only defensive copies. Sharing immutable package
-// instances avoids repeated ZIP expansion for the same bundled or installed bytes.
+// instances avoids repeated ZIP expansion while callers still own a package.
+// Weak references never keep obsolete WASM binaries alive after an update.
 var packageCache packageCacheState
 
 // Read validates a package archive or returns its process-local cached package.
@@ -43,8 +45,9 @@ func (c *packageCacheState) lookup(digest [32]byte) *Package {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	for index, pkg := range c.entries {
-		if pkg.digest == digest {
+	for index, reference := range c.entries {
+		pkg := reference.Value()
+		if pkg != nil && pkg.digest == digest {
 			c.promote(index)
 			return pkg
 		}
@@ -57,8 +60,9 @@ func (c *packageCacheState) store(pkg *Package) *Package {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	for index, cached := range c.entries {
-		if cached.digest == pkg.digest {
+	for index, reference := range c.entries {
+		cached := reference.Value()
+		if cached != nil && cached.digest == pkg.digest {
 			c.promote(index)
 			return cached
 		}
@@ -66,7 +70,7 @@ func (c *packageCacheState) store(pkg *Package) *Package {
 	if len(c.entries) == packageCacheCapacity {
 		c.entries = c.entries[1:]
 	}
-	c.entries = append(c.entries, pkg)
+	c.entries = append(c.entries, weak.Make(pkg))
 	return pkg
 }
 

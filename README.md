@@ -31,3 +31,17 @@ The HTTP capability is intentionally generic: provider URLs, credentials, reques
 ## License
 
 Licensed under the [Apache License 2.0](./LICENSE).
+
+### Selecting a WASM compiler
+
+`kumbuka-plugin build --compiler=go` uses the standard Go compiler (the default).
+`kumbuka-plugin build --compiler=tinygo` uses an installed `tinygo` executable with
+its `wasip1` target, `c-shared` reactor mode, and stripped debug information.
+Both produce the same `.kumbukaplugin` format and host ABI. Declarative plugins
+need no compiler. Invalid compiler names fail explicitly; compilation errors
+never silently fall back to another compiler.
+
+TinyGo can substantially reduce guest size and memory usage, but compatibility
+and performance depend on the plugin's Go dependencies. Test plugin behavior
+with the intended Kumbuka runtime before distributing a TinyGo build. Install a
+TinyGo release compatible with the Go version in the plugin's module.

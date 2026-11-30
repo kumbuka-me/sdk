@@ -1,4 +1,4 @@
-// Package build implements development-time validation and standard Go/WASI packaging.
+// Package build implements development-time validation and Go and TinyGo WASI packaging.
 // It is a host tool, not a guest capability.
 package build
 
@@ -18,12 +18,20 @@ import (
 
 // Build validates and compiles a project, then writes a deterministic package.
 func Build(ctx context.Context, directory, destination string) error {
+	return BuildWithCompiler(ctx, directory, destination, "go")
+}
+
+// BuildWithCompiler builds a package with an explicitly selected WASI compiler.
+func BuildWithCompiler(ctx context.Context, directory, destination, compiler string) error {
+	if compiler != "go" && compiler != "tinygo" {
+		return fmt.Errorf("unsupported compiler %q: choose go or tinygo", compiler)
+	}
 	project, err := loadProject(directory)
 	if err != nil {
 		return err
 	}
 	if project.manifest.RequiresWASM() {
-		wasm, err := compileWASM(ctx, directory, project.toolchain)
+		wasm, err := compileWASM(ctx, directory, project.toolchain, compiler)
 		if err != nil {
 			return err
 		}
@@ -40,8 +48,8 @@ func Build(ctx context.Context, directory, destination string) error {
 	return writePackage(destination, archive)
 }
 
-// compileWASM builds one plugin with the validated Go toolchain for its containing module.
-func compileWASM(ctx context.Context, directory, toolchain string) ([]byte, error) {
+// compileWASM builds one plugin with the selected compiler and validated module toolchain.
+func compileWASM(ctx context.Context, directory, toolchain, compiler string) ([]byte, error) {
 	temporary, err := os.MkdirTemp("", "kumbuka-plugin-build-*")
 	if err != nil {
 		return nil, err
@@ -49,22 +57,22 @@ func compileWASM(ctx context.Context, directory, toolchain string) ([]byte, erro
 	defer func() { _ = os.RemoveAll(temporary) }()
 
 	outputPath := filepath.Join(temporary, "plugin.wasm")
-	command := exec.CommandContext(
-		ctx,
-		"go", "build",
-		"-trimpath",
-		"-buildvcs=false",
-		"-buildmode=c-shared",
-		"-ldflags=-s -w -buildid=",
-		"-o", outputPath,
-		".",
-	)
+	executable, arguments := compilerCommand(compiler, outputPath)
+	command := exec.CommandContext(ctx, executable, arguments...)
 	command.Dir = directory
 	command.Env = wasmBuildEnvironment(toolchain)
 	if output, err := command.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("build %s: %w\n%s", directory, err, output)
+		return nil, fmt.Errorf("build %s with %s: %w\n%s", directory, compiler, err, output)
 	}
 	return readRegular(outputPath, pluginpackage.MaxWASMBytes)
+}
+
+// compilerCommand preserves the shared reactor ABI for both supported compilers.
+func compilerCommand(compiler, outputPath string) (string, []string) {
+	if compiler == "tinygo" {
+		return "tinygo", []string{"build", "-target=wasip1", "-buildmode=c-shared", "-buildvcs=false", "-no-debug", "-o", outputPath, "."}
+	}
+	return "go", []string{"build", "-trimpath", "-buildvcs=false", "-buildmode=c-shared", "-ldflags=-s -w -buildid=", "-o", outputPath, "."}
 }
 
 // wasmBuildEnvironment returns a clean environment for deterministic WASI compilation.

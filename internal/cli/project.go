@@ -212,13 +212,13 @@ func testProject(ctx context.Context, stdout, stderr io.Writer) error {
 }
 
 // buildProject builds the current plugin and prints the resulting package path.
-func buildProject(ctx context.Context, stdout io.Writer) error {
+func buildProject(ctx context.Context, compiler string, stdout io.Writer) error {
 	directory, err := os.Getwd()
 	if err != nil {
 		return err
 	}
 	destination := filepath.Join(directory, "dist", filepath.Base(directory)+".kumbukaplugin")
-	if err := build.Build(ctx, directory, destination); err != nil {
+	if err := build.BuildWithCompiler(ctx, directory, destination, compiler); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(stdout, destination)

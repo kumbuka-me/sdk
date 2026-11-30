@@ -71,3 +71,11 @@ func TestSDKModulePathRejectsAmbiguousModuleDirectives(t *testing.T) {
 	_, err := sdkModulePath([]byte("module github.com/kumbuka-me/sdk\nmodule example.com/other\n"))
 	require.Error(t, err)
 }
+
+func TestBuildCompilerFlag(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	require.NoError(t, Run(context.Background(), []string{"build", "--help"}, "dev", &stdout, &stderr))
+	assert.Contains(t, stdout.String(), "--compiler")
+	err := Run(context.Background(), []string{"build", "--compiler=invalid"}, "dev", &stdout, &stderr)
+	require.ErrorContains(t, err, "unsupported compiler")
+}

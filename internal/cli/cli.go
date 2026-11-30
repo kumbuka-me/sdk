@@ -26,8 +26,9 @@ func Run(ctx context.Context, args []string, version string, stdout, stderr io.W
 	})
 
 	buildCommand := root.Command("build", "Build the current plugin package")
+	compiler := buildCommand.FlagSet.String("compiler", "go", "WASI compiler: go or tinygo").Placeholder("COMPILER")
 	buildCommand.Run(func(ctx context.Context) error {
-		return buildProject(ctx, stdout)
+		return buildProject(ctx, *compiler.Value(), stdout)
 	})
 
 	runner, err := root.ParseRunner(args)

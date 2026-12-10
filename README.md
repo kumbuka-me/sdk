@@ -45,3 +45,16 @@ TinyGo can substantially reduce guest size and memory usage, but compatibility
 and performance depend on the plugin's Go dependencies. Test plugin behavior
 with the intended Kumbuka runtime before distributing a TinyGo build. Install a
 TinyGo release compatible with the Go version in the plugin's module.
+
+## Source resolvers
+
+A WASM plugin may register a read-only source resolver for a named scheme. The host dispatches the text following the scheme to the resolver and passes the returned literal text to the normal fenced code renderer. The renderer does not depend on the resolver plugin.
+
+```yaml
+modules:
+  - type: source-resolver
+    id: repository-source
+    scheme: repository
+```
+
+Register the matching module with `sdk.RegisterSourceResolver("repository-source", resolve)`, where `resolve` has signature `func(string) (string, error)`. Use existing host permissions to retrieve the source; the module grants no additional file or network privileges. Schemes are unique among active plugins, and built-in file/attachment and common URL schemes are reserved. The host bounds text size and rejects invalid UTF-8. Only references explicitly authored in the original Markdown may be resolved. The host owns authorization and renderer dispatch; resolver output is literal text, never reparsed as Markdown.

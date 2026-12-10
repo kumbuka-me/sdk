@@ -44,7 +44,7 @@ type Manifest struct {
 func (m Manifest) RequiresWASM() bool {
 	for _, module := range m.Modules {
 		switch module.Type {
-		case "renderer-extension", "macro", "code-highlighter", "widget", "exporter", "admin-action", "content-change":
+		case "renderer-extension", "macro", "code-highlighter", "widget", "exporter", "admin-action", "content-change", "source-resolver":
 			return true
 		}
 	}
@@ -94,6 +94,8 @@ type Module struct {
 	Type string `yaml:"type"`
 	// ID identifies this module within its plugin package.
 	ID string `yaml:"id"`
+	// Scheme identifies the URI scheme owned by a source resolver.
+	Scheme string `yaml:"scheme,omitempty"`
 	// Stage selects the renderer pipeline stage when applicable.
 	Stage string `yaml:"stage,omitempty"`
 	// Surface selects the host placement for widget modules.
@@ -255,11 +257,18 @@ func validateModules(modules []Module, permissions map[string]bool) (map[string]
 	}
 
 	names := make(map[string]bool, len(modules))
+	schemes := make(map[string]bool)
 	for _, module := range modules {
 		if !identifier.MatchString(module.ID) || names[module.ID] {
 			return nil, fmt.Errorf("invalid or duplicate module ID %q", module.ID)
 		}
 		names[module.ID] = true
+		if module.Type == "source-resolver" {
+			if schemes[module.Scheme] {
+				return nil, fmt.Errorf("duplicate source resolver scheme %q", module.Scheme)
+			}
+			schemes[module.Scheme] = true
+		}
 		if !validModule(module) || !modulePermissionsAllowed(module, permissions) {
 			return nil, fmt.Errorf("unsupported plugin module %q", module.ID)
 		}
@@ -322,6 +331,8 @@ func validModule(m Module) bool {
 		return validRendererModule(m)
 	case "macro":
 		return validMacroModule(m)
+	case "source-resolver":
+		return api.ValidSourceScheme(m.Scheme) && m.Stage == "" && m.Name == "" && m.Capability == ""
 	case "admin-resource":
 		return validAdminResourceModule(m)
 	case "admin-action":
@@ -364,6 +375,9 @@ func validModuleFields(module Module) bool {
 
 // validModuleRenderFields checks fields used by rendering and presentation module types.
 func validModuleRenderFields(module Module) bool {
+	if module.Scheme != "" && module.Type != "source-resolver" {
+		return false
+	}
 	if module.JavaScript != "" && module.Type != "browser-module" {
 		return false
 	}
